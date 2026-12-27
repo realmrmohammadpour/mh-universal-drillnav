@@ -1,0 +1,42 @@
+name: Validate and package
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax
+        run: find . -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: JavaScript syntax
+        run: find assets -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Check release metadata and heading markup
+        run: |
+          python3 - <<'PYTEST'
+          from pathlib import Path
+          main = Path('mh-universal-drillnav.php').read_text()
+          readme = Path('readme.txt').read_text()
+          js = Path('assets/js/drillnav.js').read_text()
+          assert 'Version: 1.4.1' in main
+          assert 'Stable tag: 1.4.1' in readme
+          assert "version: '1.4.1'" in js
+          import re
+          assert not re.search(r'<h[1-6]\b', Path('includes/renderer.php').read_text(), re.I)
+          PYTEST
+      - name: Build installable ZIP
+        run: |
+          mkdir -p dist/mh-universal-drillnav
+          cp -R assets includes mh-universal-drillnav.php uninstall.php readme.txt dist/mh-universal-drillnav/
+          cd dist && zip -qr mh-universal-drillnav.zip mh-universal-drillnav
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mh-universal-drillnav-installable
+          path: dist/mh-universal-drillnav.zip
